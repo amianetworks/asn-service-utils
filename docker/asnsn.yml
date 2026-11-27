@@ -1,13 +1,26 @@
 # Copyright 2026 Amiasys Corporation and/or its affiliates. All rights reserved.
 
 services:
+  # asnsn and its services come from the package list in ./asn-sn (installed by
+  # the image's entry on every start: `command: managed`); the image tag fixes
+  # only the first asnsn version. Services are installed and upgraded by the
+  # controller's node tasks; asnsn exits after a package change and Docker
+  # starts it again. Roll back on this host with
+  # `docker compose run --rm asnsn rollback` and then
+  # `docker compose up -d --force-recreate asnsn`.
+  # Without `command: managed` the image runs its own asnsn as before.
   asnsn:
     image: registry.amiasys.com/asnsn:26.25.6
+    command: ["managed"]
+    # not `always`: a stopped node must stay stopped across a Docker restart
+    restart: unless-stopped
+    # Docker's init is PID 1: it reaps the daemons the packages' start hooks
+    # run, and the container ends when asnsn exits.
+    init: true
     ports:
       - "50052:52767"
     volumes:
-      - ./cert/:/asn/cert
+      - ./cert/:/etc/asn/servicenode/cert
       - ./config/:/etc/asn/servicenode/config
-      - ./service-config/:/etc/asn/servicenode/config
       - ./log/:/var/log/asn/servicenode
-      - ./services:/usr/local/asn/servicenode/services
+      - ./asn-sn:/var/lib/asn/servicenode

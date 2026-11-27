@@ -53,6 +53,7 @@ type DockerService struct {
 	Volumes   []string `yaml:"volumes,omitempty"`
 	Command   string   `yaml:"command,omitempty"`
 	DependsOn []string `yaml:"depends_on,omitempty"`
+	Init      bool     `yaml:"init,omitempty"`
 }
 
 type Volume struct {
@@ -227,11 +228,6 @@ func main() {
 		panic(err)
 	}
 
-	err = os.MkdirAll("servicenode/services", 0755)
-	if err != nil {
-		panic(err)
-	}
-
 	asnD := asncDocker{
 		Services: map[string]DockerService{},
 	}
@@ -249,6 +245,14 @@ func main() {
 		}
 
 		err = os.MkdirAll(fmt.Sprintf("servicenode/%s/log", fileName), 0755)
+		if err != nil {
+			panic(err)
+		}
+
+		// The node's package list volume: asnsn and its services come from the
+		// list, installed by the controller's node tasks, not from a services
+		// directory (ASN ContainerNodeUpgrade CN-D12).
+		err = os.MkdirAll(fmt.Sprintf("servicenode/%s/asn-sn", fileName), 0755)
 		if err != nil {
 			panic(err)
 		}
@@ -276,13 +280,18 @@ func main() {
 			Image:         "registry.amiasys.com/asnsn:26.25.6",
 			ContainerName: fmt.Sprintf("asnsn-%d", i),
 			NetworkMode:   "host",
+			// Package-list mode; Docker starts asnsn again after a package
+			// change, and its init reaps the start hooks' daemons.
+			Command: "managed",
+			Restart: "unless-stopped",
+			Init:    true,
 			Environment: map[string]string{
 				"GOMAXPROCS": "1",
 			},
 			Volumes: []string{
 				fmt.Sprintf("./%s/config/:/etc/asn/servicenode/config", fileName),
 				fmt.Sprintf("./%s/log/:/var/log/asn/servicenode/", fileName),
-				"./services:/usr/local/asn/servicenode/services/",
+				fmt.Sprintf("./%s/asn-sn:/var/lib/asn/servicenode", fileName),
 			},
 		}
 	}
