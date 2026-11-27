@@ -4607,7 +4607,8 @@ message Package {
 // (`GET /user/page`), `AuthGetCurrentUser` (`GET /auth/user`) and as `account`
 // in login results. Which fields are filled depends on the endpoint:
 // - Login result `account`: only `id`, `username`, `email`, `phone`.
-// - `GetUsersByIDs`, `ListUsersPaged`: all fields except `accesses`.
+// - `GetUsersByIDs`, `ListUsersPaged`: all fields except `accesses` and the
+//   `allow_*` flags.
 // - `AuthGetCurrentUser`: all fields.
 message User {
   // Account ID (UUID string).
@@ -4645,6 +4646,17 @@ message User {
   int32 created_at = 14;
   // Last account update time, UNIX seconds.
   int32 updated_at = 15;
+  // True if IAM lets usernames be changed (`RenameUser`, which also needs an
+  // ASN admin). Filled only by `AuthGetCurrentUser`.
+  bool allow_rename = 16;
+  // True if the account may turn its own MFA on or off (`AuthEnableUserMfa`,
+  // `AuthDisableUserMfa`): false when the ASN service enforces MFA for
+  // everyone. Filled only by `AuthGetCurrentUser`.
+  bool allow_update_mfa = 17;
+  // True if the account may change its own password (the password flow, or
+  // `AuthSetPassword` when it has none); ASN has no switch that forbids it,
+  // so it is always true. Filled only by `AuthGetCurrentUser`.
+  bool allow_update_password = 18;
 
   // Request of `RenameUser`.
   message Rename {
@@ -7370,6 +7382,7 @@ message Logs {
     string name = 2;
     string path = 3;              // the file read on each node
     repeated string patterns = 4; // grok, %{PATTERN:name[:int|float|tag|string]}
+    // Platform labels: a node carrying one runs the parser; none, every node.
     repeated string label_ids = 5;
     bool enable = 6;
     bool builtin = 7;             // the NGFW preset: no path or patterns
