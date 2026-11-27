@@ -3614,7 +3614,12 @@ service Management {
   // List the log parsers, the NGFW preset first.
   //
   // Auth: system access.
-  rpc ListLogParsers               (Empty)                              returns (Logs.ParserList) {
+  //
+  // `fields` are the display names saved, nothing else: a field of the
+  // patterns with no saved name is not listed, and a `label` has only the
+  // keys saved. The NGFW preset has no `fields` (an empty list); the
+  // columns of its records (`asn.ngfw_ips`, `asn.ngfw_behavior`) are fixed.
+  rpc ListLogParsers              (Empty)                              returns (Logs.ParserList) {
     option (google.api.http) = {
       get: "/logs/parsers"
     };
@@ -3628,19 +3633,32 @@ service Management {
   // pattern declares, listed once, with `label` keys `zh-CN` / `en-US` of
   // 1-64 characters, at least one; `type` is read only.
   //
-  // Errors: `shared.request.param_invalid` (`errMeta.name`) for a pattern
-  // that does not compile, (`errMeta.field` = `fields`) for a field no
-  // pattern declares, listed twice or with a bad label; `asn.label.not_found`.
-  rpc CreateLogParser              (Logs.Parser)                        returns (Logs.Parser) {
+  // `id` and the read-only fields (`builtin`, `createTime`, `updateTime`,
+  // `writable`, `deletable`, `fields[].type`) are ignored; the controller
+  // assigns the `id`.
+  //
+  // Errors: `shared.request.param_invalid` (`errMeta.field` = `name`,
+  // `path`) for a bad name or path, (`errMeta.field` = `patterns`) for a
+  // pattern that does not compile or a field typed differently from another
+  // parser, (`errMeta.field` = `fields`) for a field no pattern declares,
+  // listed twice or with a bad label; `shared.resource.already_exists` for a
+  // path another parser reads; `asn.label.not_found`.
+  rpc CreateLogParser             (Logs.Parser)                        returns (Logs.Parser) {
     option (google.api.http) = {
       post: "/logs/parser"
       body: "*"
     };
   }
-  // Replace a parser, with the rules of CreateLogParser; `fields` naming a
-  // field the new patterns no longer declare are refused, not dropped. The
-  // NGFW preset takes only its labels and enable.
-  rpc UpdateLogParser              (Logs.Parser)                        returns (Logs.Parser) {
+  // Replace the parser `id`, with the rules of CreateLogParser; `fields`
+  // naming a field the new patterns no longer declare are refused, not
+  // dropped. The read-only fields are ignored. The NGFW preset takes only
+  // `labelIds` and `enable`; its other fields in the request (`name`,
+  // `path`, `patterns`, `fields`) are ignored, not refused.
+  //
+  // Errors: those of CreateLogParser; `shared.request.param_invalid`
+  // (`errMeta.field` = `id`) for no `id`; `shared.resource.not_found` for an
+  // `id` that is not there.
+  rpc UpdateLogParser             (Logs.Parser)                        returns (Logs.Parser) {
     option (google.api.http) = {
       put: "/logs/parser"
       body: "*"
