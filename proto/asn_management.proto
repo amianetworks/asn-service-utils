@@ -4359,7 +4359,7 @@ message Device {
     string os = 4;
     // Device language: 1 English, 2 Chinese. 0 is rejected.
     int64 language = 5;
-    // Display name of the device. Required at login.
+    // Display name of the device. Optional.
     string name = 6;
     // Hardware model. Optional.
     string model = 7;
