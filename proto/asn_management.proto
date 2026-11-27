@@ -298,16 +298,15 @@ service Management {
   //
   // Auth: public; no `X-Auth-Token` is needed.
   //
-  // Request: `deviceInfo` with a non-empty `name` is required; `method` is required;
-  // fill the identity field that matches the method (see `Auth.FlowInitReq`).
+  // Request: `method` is required; fill the identity field that matches the
+  // method (see `Auth.FlowInitReq`). `deviceInfo.name` is optional.
   //
   // Response: `state` is `FLOW_STATE_CHALLENGE_REQUIRED` or
   // `FLOW_STATE_VERIFY_REQUIRED`, plus the `flowToken` for the next step.
   //
   // Errors:
-  // - `shared.request.required_field_missing`: meta `field=device_name` when
-  //   `deviceInfo.name` is empty; meta `field=username`, `field=phone` or
-  //   `field=email` when the method's identity is missing.
+  // - `shared.request.required_field_missing`: meta `field=username`,
+  //   `field=phone` or `field=email` when the method's identity is missing.
   // - `shared.request.param_invalid`: meta `field=method` for an unspecified or
   //   unknown method; `field=phone` / `field=email` for a malformed identity.
   // - `shared.auth.login_method_not_allowed`: the method is not enabled (see
