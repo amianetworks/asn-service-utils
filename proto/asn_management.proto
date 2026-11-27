@@ -1207,9 +1207,9 @@ service Management {
   }
 
   // Deletes an account: removes it from every service it is registered with,
-  // then from `asn` when it is there, so no account is left in a service outside
-  // `asn`. An account a service created in its own namespace is not in `asn`; it
-  // is deleted when it leaves its last service.
+  // then from `asn` when it is there, so the account is gone. To take an
+  // account out of one service, `asn` included, and keep it in the others, use
+  // `RemoveUsersFromService`.
   //
   // Admin only (ASN admin, see `GetUsersByIDs`); otherwise
   // `shared.auth.permission_denied`.
@@ -1247,9 +1247,8 @@ service Management {
   // Admin only (ASN admin, see `GetUsersByIDs`); otherwise
   // `shared.auth.permission_denied`.
   //
-  // `service` must be a loaded service, otherwise `shared.service.not_found`;
-  // `asn` fails with `shared.request.param_invalid` (meta `field=service`), as
-  // these calls do not change `asn` membership. `accountIds` must all be UUIDs,
+  // `service` must be `asn` or a loaded service, otherwise
+  // `shared.service.not_found`. `accountIds` must all be UUIDs,
   // otherwise `shared.request.param_invalid` (meta `field=account_ids`), and all
   // existing accounts, in `asn` or not, otherwise `shared.request.param_invalid`
   // naming the others (meta `accounts`); all are checked before any is added.
@@ -1268,8 +1267,8 @@ service Management {
     };
   }
 
-  // Removes accounts from a service; they stay in their other services, `asn`
-  // included.
+  // Removes accounts from a service, `asn` included; they stay in their other
+  // services.
   //
   // Admin only (ASN admin, see `GetUsersByIDs`); otherwise
   // `shared.auth.permission_denied`.
@@ -1277,12 +1276,19 @@ service Management {
   // `service` and `accountIds` are checked as for `AddUsersToService`. An account
   // whose only service is `service` would be deleted, so it is refused with
   // `shared.request.param_invalid` naming those accounts (meta `accounts`);
-  // `DeleteUser` deletes it. Removing yourself is rejected with
-  // `shared.auth.permission_denied`. IAM removes the
+  // `DeleteUser` deletes it. The caller may remove themselves. IAM removes the
   // registration and the account's data in the service (its bindings there);
   // its tokens stop verifying for the service. An account not in the service
-  // is skipped. Not atomic: when IAM fails on an account, the accounts removed
-  // before it stay removed.
+  // is skipped.
+  //
+  // Leaving another service also leaves `<service>-admin`, so the account is
+  // no longer that service's administrator. Leaving `asn` drops every `asn`
+  // group of the account: `asn-admin`, every `<service>-admin`, network groups
+  // and root admin groups; it stays a member of its other services, has no
+  // network access, and cannot sign in to ASN. It is refused with
+  // `shared.auth.permission_denied` when `asn-admin` would be left with no
+  // member, and nothing is removed. Not atomic: when IAM fails on an account,
+  // the accounts removed before it stay removed.
   rpc RemoveUsersFromService (User.ServiceReq) returns (Empty) {
     option (google.api.http) = {
       put: "/user/service/users"
@@ -1441,11 +1447,11 @@ service Management {
   //
   // Uses `PUT` (not `DELETE`) so the account list travels in the body.
   // `accountIds` must all be UUIDs, otherwise `shared.request.param_invalid`
-  // (meta `field=account_ids`). For the `asn-admin` group two guards apply, both
-  // failing with `shared.auth.permission_denied`: the caller cannot remove
-  // themselves, and the request is rejected when it would leave the group with no
-  // member (non-members and duplicates in `accountIds` are not counted). Other IAM
-  // errors are returned unchanged.
+  // (meta `field=account_ids`). For the `asn-admin` group the request is
+  // rejected with `shared.auth.permission_denied` when it would leave the group
+  // with no member (non-members and duplicates in `accountIds` are not counted);
+  // the caller may remove themselves and loses ASN admin with their next call.
+  // Other IAM errors are returned unchanged.
   rpc RemoveUsersFromGroup      (UserGroup.UserReq)   returns (Empty) {
     option (google.api.http) = {
       put: "/user/group/users"
@@ -5301,7 +5307,9 @@ message Node {
     string node_group_id = 5;
     // Nodes whose service set (`serviceNode.services`) has any of these
     // services (repeated query parameter `?services=a&services=b`); empty
-    // matches every node.
+    // matches every node. The value `-` matches nodes with no service
+    // installed, and combines with service names as any-of
+    // (`?services=-&services=a`).
     repeated string services = 6;
     // Nodes whose `needUpdate` has this value; unset matches every node.
     optional bool need_update = 7;
