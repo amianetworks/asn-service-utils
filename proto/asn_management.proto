@@ -7295,6 +7295,10 @@ message ServiceCatalog {
     map<string, string> name = 1; // language (zh-CN, en-US) -> name
     string icon = 2;
     int32 order = 3;
+    // The service's home page, from the controller's `service[].web_url`:
+    // an http(s) URL, or a path starting with "/" that the browser resolves
+    // against ASN Web's origin, used as is; empty: no entry. Always empty
+    // for `asn`.
     string url = 4;
   }
   // A configuration schema field: type string, int, bool, enum, duration,
