@@ -2,11 +2,11 @@ module asn.amiasys.com
 
 go 1.26.5
 
-replace asn.amiasys.com/asn-service-api/v27 => github.com/amianetworks/asn-service-api/v27 v27.8.0
+replace asn.amiasys.com/asn-service-api/v27 => github.com/amianetworks/asn-service-api/v27 v27.9.0
 
 require (
-	asn.amiasys.com/asn-service-api/v27 v27.8.0
-	github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.1.2
+	asn.amiasys.com/asn-service-api/v27 v27.9.0
+	github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0
 	github.com/amianetworks/am.modules/v27 v27.0.18
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1

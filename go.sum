@@ -3,12 +3,12 @@ cloud.google.com/go/compute/metadata v0.9.0/go.mod h1:E0bWwX5wTnLPedCKqk3pJmVgCB
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 h1:0O6j18nQDoIff6/mtosT5LNU2WehEwp+LqfX6699oqY=
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1/go.mod h1:xdYAf5bjkOpsd3auA8riiJW4vneBubt9caavL7626jQ=
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
-github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.1.2 h1:L2qvqBvtXohfM2AkL5F3tDTpSUOyQuSBUPv3sxCeE2o=
-github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.1.2/go.mod h1:nzkE0sc80HCqnxsMrfQQsj/dmRv1j5khW7epe/m7cis=
+github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0 h1:VNBBktnbRjS31N4kKMJYRsV1G7Axj9rzorVw8Uz2dhQ=
+github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0/go.mod h1:nzkE0sc80HCqnxsMrfQQsj/dmRv1j5khW7epe/m7cis=
 github.com/amianetworks/am.modules/v27 v27.0.18 h1:qZzCttcqAPMADwaN+vow6vosqV/FqADwAngD4c9Vy3g=
 github.com/amianetworks/am.modules/v27 v27.0.18/go.mod h1:bA0awFVBI8LsvhFVoEzL749oV0tkqtWf3DK35yQ0a5Q=
-github.com/amianetworks/asn-service-api/v27 v27.8.0 h1:+AKVuo/30kgi7ZnMNqwEKQnDiKr4qMl2F4DdQeui8d4=
-github.com/amianetworks/asn-service-api/v27 v27.8.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
+github.com/amianetworks/asn-service-api/v27 v27.9.0 h1:/lsvApkKZxSDhiW7YiSN0gwgKresMhjn9deheHsg1Gk=
+github.com/amianetworks/asn-service-api/v27 v27.9.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=

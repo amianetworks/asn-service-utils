@@ -4350,9 +4350,9 @@ message Device {
   message Info {
     // Ignored on input; IAM assigns the device ID.
     string id = 1;
-    // Device category: 1 unknown, 2 phone, 3 tablet, 4 wearable, 5 browser, 6 mini program, 7 PC.
+    // Device category: 1 unknown, 2 phone, 3 tablet, 4 wearable, 5 browser, 6 mini program, 7 PC, 8 agent (software that logs in on the user's behalf, such as an MCP client; the client product goes in `name`/`model`/`version`).
     int64 category = 2;
-    // Device type within `category` (1 is always "unknown"): phone 2 iPhone, 3 Android; tablet 2 iPad, 3 Android; wearable 2 Apple Watch, 3 Android watch; browser 2 Chrome, 3 Safari, 4 Firefox; mini program 2 phone, 3 computer; PC 2 Windows, 3 macOS, 4 Linux.
+    // Device type within `category` (1 is always "unknown"): phone 2 iPhone, 3 Android; tablet 2 iPad, 3 Android; wearable 2 Apple Watch, 3 Android watch; browser 2 Chrome, 3 Safari, 4 Firefox; mini program 2 phone, 3 computer; PC 2 Windows, 3 macOS, 4 Linux; agent 2 MCP.
     int64 type = 3;
     // Operating system: `unknown`, `ios`, `android`, `watchos`, `android_wear`, `wechat`, `windows`, `macos`, or `linux`.
     string os = 4;
@@ -4375,6 +4375,14 @@ message Device {
     int64 sent = 12;
     // Ignored on input.
     int64 received = 13;
+    // OS version as reported by the device, free text (e.g. `17.4.1`). Optional.
+    string os_version = 14;
+    // CPU architecture. Optional; 0 means not reported and a value outside the list is rejected:
+    // 1 x86 (32-bit), 2 amd64, 3 arm (32-bit), 4 arm64, 5 riscv64, 6 ppc64le, 7 ppc64, 8 s390x,
+    // 9 mips, 10 mipsle, 11 mips64, 12 mips64le, 13 loong64.
+    int64 arch = 15;
+    // IANA time zone name (e.g. `America/Los_Angeles`). Optional; IAM rejects a name it does not know, and `Local`.
+    string timezone = 16;
   }
 
   // List of device descriptors; not returned by any current endpoint.

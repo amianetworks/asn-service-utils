@@ -24,7 +24,7 @@ services:
     volumes:
       - redis_data:/data
   sapphire-iam:
-    image: registry.amiasys.com/sapphire.iam:27.1.5
+    image: registry.amiasys.com/sapphire.iam:27.2.0
     container_name: sapphire-iam
     privileged: true
     restart: always
