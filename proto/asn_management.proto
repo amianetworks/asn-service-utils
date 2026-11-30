@@ -3173,13 +3173,12 @@ service Management {
   //
   // Request: `GET /network/stats/service?networkId=<id>&serviceNames=a&serviceNames=b`;
   // `networkId` is required. `serviceNames` is optional; when empty, all
-  // services loaded on the controller are reported.
+  // services loaded on the controller are reported. A requested service
+  // that is not loaded on the controller is left out.
   //
   // Response: `stats` is keyed by service name.
   //
-  // Errors: `asn.network.not_found` when the network does not exist;
-  // `shared.service.not_found` when a requested service is not loaded on the
-  // controller.
+  // Errors: `asn.network.not_found` when the network does not exist.
   rpc GetStatsOfServices  (Node.Service.Stats.GetReq) returns (Node.Service.Stats) {
     option (google.api.http) = {
       get: "/network/stats/service"
@@ -3228,11 +3227,12 @@ service Management {
   // Request (query parameters): `nodeIds` (1-20), `item` (`host`,
   // `host_disk`, `host_gpu`), `fields` (1-8 fields of the item), `fn`
   // (`mean`, `max`, `min`, `last`), `start` (unix ms, within the retention),
-  // `stop` (unix ms, default now).
+  // `stop` (unix ms, default now). A node that no longer exists is left out;
+  // none left is no series.
   //
   // Errors: `shared.request.required_field_missing` (`node_ids`);
   // `shared.request.param_invalid` with `errMeta.field` naming the
-  // parameter; `asn.node.not_found`; `shared.auth.permission_denied`.
+  // parameter; `shared.auth.permission_denied`.
   rpc GetHostMetricSeries          (HostMetrics.SeriesReq)              returns (HostMetrics.SeriesList) {
     option (google.api.http) = {
       get: "/metrics/host/series"
@@ -3255,12 +3255,12 @@ service Management {
   // Resource dashboard: read-only figures over the nodes of a scope. The scope is the nodes of `networkId`
   // (`includeSubnetwork`), narrowed to those carrying any of `labelIds` (at
   // most 32) and to `nodeIds` (at most 100) when given; an empty scope is not
-  // an error. Time: `history` seconds back from now, or `start` (unix ms,
+  // an error, and a label or node that no longer exists matches no node. Time: `history` seconds back from now, or `start` (unix ms,
   // required without `history`) and `stop` (default now).
   //
   // Auth: `view` or `manage` on the network, or system access.
   //
-  // Errors: `asn.network.not_found`; `asn.label.not_found`;
+  // Errors: `asn.network.not_found`;
   // `shared.request.required_field_missing` (`network_id`, `start`);
   // `shared.request.param_invalid` (`label_ids`, `node_ids`, `history`,
   // `start`, `stop`, `sort_item`).
@@ -3678,7 +3678,8 @@ service Management {
     };
   }
   // List stored log lines, newest first: of a root (`rootId`), of the nodes
-  // now in a network (`networkId`, `includeSubnetwork`), or of nodes.
+  // now in a network (`networkId`, `includeSubnetwork`), or of nodes. A node
+  // of `nodeIds` that no longer exists is left out; none left lists nothing.
   //
   // Auth: `view` or `manage` on the root network itself (for a `networkId`,
   // on its root), or system access; access granted only on subnetworks is
@@ -3709,14 +3710,14 @@ service Management {
   // network (of the node) are covered. `asn` is ASN's own provider.
   //
   // Response: `templates` is keyed by service name; each entry holds either
-  // the template or `errorCode` (`asn.service.metrics_invalid` or
-  // `asn.service.metrics_unavailable`). One service's failure does not fail
-  // the call.
+  // the template or `errorCode` (`asn.service.metrics_invalid`,
+  // `asn.service.metrics_unavailable`, or `shared.service.not_found` for a
+  // requested service not loaded on the controller). One service's failure
+  // does not fail the call.
   //
   // Errors: `shared.request.param_invalid` (meta `field=target`) unless
   // exactly one of `network_id` and `node_id`; `asn.network.not_found`;
-  // `asn.node.not_found`; `shared.service.not_found` when a requested
-  // service is not loaded on the controller.
+  // `asn.node.not_found`.
   rpc GetMetricsTemplatesOfServices (Node.Service.MetricsTemplates.GetReq) returns (Node.Service.MetricsTemplates) {
     option (google.api.http) = {
       get: "/service/metric/template"
