@@ -5,6 +5,7 @@ github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1/go.mod h1:xdY
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
 github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0 h1:VNBBktnbRjS31N4kKMJYRsV1G7Axj9rzorVw8Uz2dhQ=
 github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0/go.mod h1:nzkE0sc80HCqnxsMrfQQsj/dmRv1j5khW7epe/m7cis=
+github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.1/go.mod h1:nzkE0sc80HCqnxsMrfQQsj/dmRv1j5khW7epe/m7cis=
 github.com/amianetworks/am.modules/v27 v27.0.18 h1:qZzCttcqAPMADwaN+vow6vosqV/FqADwAngD4c9Vy3g=
 github.com/amianetworks/am.modules/v27 v27.0.18/go.mod h1:bA0awFVBI8LsvhFVoEzL749oV0tkqtWf3DK35yQ0a5Q=
 github.com/amianetworks/asn-service-api/v27 v27.9.0 h1:/lsvApkKZxSDhiW7YiSN0gwgKresMhjn9deheHsg1Gk=
