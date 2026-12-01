@@ -6,7 +6,7 @@ replace asn.amiasys.com/asn-service-api/v27 => github.com/amianetworks/asn-servi
 
 require (
 	asn.amiasys.com/asn-service-api/v27 v27.9.0
-	github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.0
+	github.com/amianetworks/am.drivers.sapphire.iam/v27 v27.2.1
 	github.com/amianetworks/am.modules/v27 v27.0.18
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
@@ -18,7 +18,6 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/vjeantet/grok v1.0.1
-	go.mongodb.org/mongo-driver/v2 v2.9.3
 	golang.org/x/net v0.61.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
@@ -93,6 +92,7 @@ require (
 	github.com/xdg-go/stringprep v1.0.4 // indirect
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
+	go.mongodb.org/mongo-driver/v2 v2.9.3 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/arch v0.30.0 // indirect
