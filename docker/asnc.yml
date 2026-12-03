@@ -44,7 +44,7 @@ services:
     # not `always`: a stopped asnc must stay stopped across a Docker restart
     # during a migration
     restart: unless-stopped
-    image: registry.amiasys.com/asnc:26.25.6
+    image: registry.amiasys.com/asnc:27.9.6
     network_mode: host
     depends_on:
       - "asn-pdb"
