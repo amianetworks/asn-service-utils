@@ -4623,6 +4623,17 @@ message Package {
  * User and User Group
  */
 
+// An operation of the permission bitmaps: bit i of a bitmap is operation i.
+// Each object uses only some of them; `GRANT` is reserved and unused.
+enum PermissionOp {
+  VIEW = 0;
+  ADD = 1;
+  UPDATE = 2;
+  DELETE = 3;
+  GRANT = 4;
+  EXPORT = 5;
+}
+
 // A user account and, depending on the endpoint, its groups, access and bound
 // authentication factors.
 //
@@ -4680,6 +4691,14 @@ message User {
   // `AuthSetPassword` when it has none); ASN has no switch that forbids it,
   // so it is always true. Filled only by `AuthGetCurrentUser`.
   bool allow_update_password = 18;
+  // The caller's permission bitmaps, keyed by object name, bit i set when
+  // the caller may perform `PermissionOp` i: the platform objects
+  // (`account`, `user_group`, `topology`, `package`, `log_parser`),
+  // `root_network` (`ADD`: create a root), and the root-level objects at the
+  // platform scope (`label`, `node_collection`, `event_rule`, `notify_rule`,
+  // `contact_group`, `incident`, `log`, `audit`). Filled only by
+  // `AuthGetCurrentUser`.
+  map<string, uint32> permissions = 19;
 
   // Request of `RenameUser`.
   message Rename {
@@ -5118,6 +5137,14 @@ message Network {
   // Level of the network in its root's tree, the root network at 1, also when the tree returned
   // starts below the root. Read-only.
   uint32 level = 10;
+  // The caller's permission bitmaps at this network, keyed by object name, bit i set when the
+  // caller may perform `PermissionOp` i: `root_network` (a root), `network`, `node`,
+  // `node_group` and `link` at this network; `label` (`VIEW`), `incident` (`VIEW`, `EXPORT`)
+  // and `audit` at this network; `label` (`ADD`, `UPDATE`, `DELETE`), `node_collection`,
+  // `event_rule`, `notify_rule`, `contact_group`, `incident` (`UPDATE`) and `log` at its root.
+  // On a root, `network` carries `VIEW` and `ADD` (a subnetwork); the root itself is changed
+  // as `root_network`. Read-only.
+  map<string, uint32> permissions = 11;
 
   // Name-only network tree, returned by `ListAvailableNetworks`.
   message List {
@@ -6328,6 +6355,10 @@ message Label {
   bool writable = 4;
   // Read only: writable, and rules and bindings 0.
   bool deletable = 5;
+  // Read only: the caller's permission on the label, bit i set when the caller may perform `PermissionOp` i on this row:
+  // `UPDATE` (rename) and `DELETE` by its scope as CreateLabel; `DELETE` is
+  // cleared while rules or bindings are above 0.
+  uint32 permission = 8;
   // Read only: how many event rules of any namespace name it.
   int32 rules = 6;
   // Read only: how many log parser bindings name it.
@@ -6753,6 +6784,12 @@ message Events {
     // Read only: how many notify rules name it; a rule with any is not
     // deleted (`asn.event.rule_in_use`).
     int32 notify_rules = 27;
+    // Read only: the caller's permission on the rule, bit i set when the caller may perform `PermissionOp` i on this row
+    // (`UPDATE`, `DELETE` with manage on its root; the super administrator
+    // for platform rules). `UPDATE` on a built-in rule allows enable and
+    // disable only; `DELETE` is cleared for a built-in rule and while
+    // notify_rules is above 0.
+    uint32 permission = 28;
   }
   message RuleListReq {
     reserved 6, 8, 9, 11;
@@ -6818,6 +6855,11 @@ message Events {
     // is open. An auto incident its rule still judges is refused all the
     // same (`shared.resource.state_invalid`).
     bool resolvable = 19;
+    // Read only: the caller's permission on the incident, bit i set when the caller may perform `PermissionOp` i on this row:
+    // `UPDATE` (close by hand, manage on its root), cleared unless it is
+    // open. An auto incident its rule still judges is refused all the same
+    // (`shared.resource.state_invalid`).
+    uint32 permission = 20;
   }
   message IncidentList {
     repeated Incident incidents = 1;
@@ -6874,6 +6916,10 @@ message Events {
     bool writable = 18;
     // Read only: writable; nothing refers to a notify rule.
     bool deletable = 20;
+    // Read only: the caller's permission on the rule, bit i set when the caller may perform `PermissionOp` i on this row
+    // (`UPDATE`, `DELETE` with manage on its root; the super administrator
+    // for platform rules).
+    uint32 permission = 21;
   }
   message NotifyRuleList {
     repeated NotifyRule rules = 1;
@@ -6899,6 +6945,10 @@ message Events {
     int32 notify_rules = 10;
     // Read only: writable and notify_rules 0.
     bool deletable = 11;
+    // Read only: the caller's permission on the group, bit i set when the caller may perform `PermissionOp` i on this row,
+    // as NotifyRule.permission; `DELETE` is cleared while notify_rules is
+    // above 0.
+    uint32 permission = 12;
   }
   message ContactGroupList {
     repeated ContactGroup groups = 1;
@@ -7417,6 +7467,9 @@ message Logs {
     bool writable = 11;
     // Read only: writable and not built in.
     bool deletable = 12;
+    // Read only: the caller's permission on the parser, bit i set when the caller may perform `PermissionOp` i on this row
+    // (the super administrator); `DELETE` is cleared for the built-in one.
+    uint32 permission = 13;
   }
   // A field of a parser's patterns named for display.
   message ParserField {
