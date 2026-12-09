@@ -182,7 +182,7 @@ func main() {
 	}
 	asncD.Services["sapphire-iam"] = DockerService{
 		ContainerName: "sapphire-iam",
-		Image:         "registry.amiasys.com/sapphire.iam:27.2.0",
+		Image:         "registry.amiasys.com/sapphire.iam:27.3.0",
 		NetworkMode:   "host",
 		Restart:       "unless-stopped",
 		Privileged:    true,

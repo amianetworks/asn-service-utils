@@ -6681,12 +6681,23 @@ message Events {
   // A declared field or tag: type number, enum or text; values of an enum.
   // label: display names by language (`zh-CN`, `en-US`), as the catalog's
   // owner declares them; empty when it declares none.
+  // enum_values: the values of an enum with their display names, in the
+  // order of `values`, which holds the same values without them. Some asn
+  // enums are computed when the catalog is read: asn.audit `EventType` and
+  // `Operation` (`<owner>:<code>`), asn.log `Parser` (parser IDs). A rule
+  // names `value`.
   message Field {
     string name = 1;
     string type = 2;
     repeated string values = 3;
     string unit = 4;
     map<string, string> label = 5;
+    repeated EnumValue enum_values = 6;
+  }
+  // A value of an enum and its display names by language, as Field.label.
+  message EnumValue {
+    string value = 1;
+    map<string, string> label = 2;
   }
   // demand: always, or onDemand (produced while a rule reads it).
   message Item {
@@ -6698,6 +6709,10 @@ message Events {
     string demand = 6;
     repeated string modes = 7; // the condition modes the item takes: no absence on node data
     map<string, string> label = 8; // as Field.label
+    // The fields and tags an incident of any rule on the item carries in
+    // Incident.detail, in display order; empty for an item whose value and
+    // group explain it (a metric).
+    repeated string detail = 9;
   }
   message Catalog {
     string service = 1;
@@ -6748,8 +6763,8 @@ message Events {
   // nodes (nodes, a root rule only). A write reads the `id` of label and
   // nodes.
   message Rule {
-    reserved 5, 8, 9;
-    reserved "scope", "label_id", "node_ids";
+    reserved 5, 8, 9, 18;
+    reserved "scope", "label_id", "node_ids", "capture";
     string id = 1;
     string name = 2;
     bool enable = 3;
@@ -6766,7 +6781,6 @@ message Events {
     LevelFrom level_from = 15;
     string handling = 16;
     int64 resolve_after_seconds = 17;
-    repeated string capture = 18;
     int64 create_time = 19;
     int64 update_time = 20;
     // An asn rule bound to a service reads only the nodes that carry it;
@@ -6790,6 +6804,11 @@ message Events {
     // disable only; `DELETE` is cleared for a built-in rule and while
     // notify_rules is above 0.
     uint32 permission = 28;
+    // Read only: a built-in rule's display name and description by
+    // language, as Field.label; empty for any other rule, whose name is
+    // shown. An incident's detail is its item's (Item.detail).
+    map<string, string> display_name = 29;
+    map<string, string> description = 30;
   }
   message RuleListReq {
     reserved 6, 8, 9, 11;
@@ -6860,6 +6879,9 @@ message Events {
     // open. An auto incident its rule still judges is refused all the same
     // (`shared.resource.state_invalid`).
     uint32 permission = 20;
+    // The display name of its rule as the rule was when the incident
+    // started (Rule.display_name), empty when it had none.
+    map<string, string> rule_display_name = 21;
   }
   message IncidentList {
     repeated Incident incidents = 1;
