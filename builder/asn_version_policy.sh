@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Amiasys Corporation and/or its affiliates. All rights reserved.
+# Copyright 2027 Amiasys Corporation and/or its affiliates. All rights reserved.
 
 # Enforce the API-line version policy (asn-service-api README "Versioning";
 # ASN workflow/design/VersionCompatibility.md, "Enforcement at Build Time"):

@@ -1,4 +1,4 @@
-// Copyright 2026 Amiasys Corporation and/or its affiliates. All rights reserved.
+// Copyright 2027 Amiasys Corporation and/or its affiliates. All rights reserved.
 
 package main
 
@@ -352,7 +352,7 @@ echo "All tasks completed."`
 		panic(err)
 	}
 
-	ymlIam := `# Copyright 2026 Amiasys Corporation and/or its affiliates. All rights reserved.
+	ymlIam := `# Copyright 2027 Amiasys Corporation and/or its affiliates. All rights reserved.
 
 ###
 # Services

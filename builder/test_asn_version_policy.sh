@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Amiasys Corporation and/or its affiliates. All rights reserved.
+# Copyright 2027 Amiasys Corporation and/or its affiliates. All rights reserved.
 
 # Contract tests for the API-line version policy check.
 
