@@ -5322,14 +5322,15 @@ message Node {
   // Independent of the runtime state in `serviceNode.state` and derived on
   // every read from the node's credential. See `InstallState`.
   InstallState install_state = 11;
-  // Whether the installed node runs older software than this controller would
-  // install (server-computed, read-only).
+  // Whether the installed node runs other software than this controller would
+  // install, older or newer (server-computed, read-only). An upgrade moves the
+  // node to this controller's versions, down as well as up.
   //
   // True only when `installState` is `INSTALL_INSTALLED` and either the
-  // `asnsn` version the node registered with is below this controller's
-  // version (or unparsable), or one of its services reported a version below
-  // the one loaded on the controller (a service that reported no version
-  // counts as older). To upgrade: UpgradeNodes (`POST /node/upgrade`) for a
+  // `asnsn` version the node registered with differs from this controller's
+  // version (or is unparsable), or one of its services reported a version
+  // other than the one loaded on the controller (a service that reported no
+  // version counts as different). To upgrade: UpgradeNodes (`POST /node/upgrade`) for a
   // node whose `serviceNode.capabilities` include `task`, otherwise run the
   // install script again (GetNodeInstallScript, `POST /node/install`); there
   // is no per-service upgrade.
