@@ -5862,14 +5862,17 @@ message Node {
     string outcome = 4;
     // The task script's exit status.
     int32 exit_status = 5;
-    // The task's own message is a log line (asnsn's log and the controller's
-    // audit), not part of the result.
     reserved 6;
     reserved "message";
     // When the controller sent the task (Unix seconds; 0 when unknown).
     int64 sent_at = 7;
     // When the result was recorded (Unix seconds).
     int64 at = 8;
+    // Why the task did not succeed: the one line the node reported with a
+    // status other than `OK`, for example `scarlette-node not installed` or
+    // `apt-get install failed (exit 100); asnsn started`. Empty for `OK` and
+    // for `no_report`.
+    string reason = 9;
   }
 
   // Request of FetchNodeScript.
