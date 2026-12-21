@@ -291,7 +291,10 @@ service Management {
   // 1. `AuthFlowInit` (`POST /auth/flow/init`) returns a credential-phase `flowToken`
   //    and `state`.
   // 2. If `state` is `FLOW_STATE_CHALLENGE_REQUIRED` (phone code, email code,
-  //    passkey), call `AuthFlowGetChallenge` (`POST /auth/flow/challenge`).
+  //    passkey, SSO), call `AuthFlowGetChallenge` (`POST /auth/flow/challenge`).
+  //    For SSO it returns the identity provider's authorization URL in `data`;
+  //    send the browser there and, on the redirect URI, pass the callback to
+  //    step 3 from the page that started the flow.
   //    If it is `FLOW_STATE_VERIFY_REQUIRED` (password methods, WeChat, Apple,
   //    Google), skip to step 3.
   // 3. `AuthFlowVerify` (`POST /auth/flow/verify`) submits the proof and returns an
@@ -381,7 +384,22 @@ service Management {
   //
   // MFA is required when the ASN service enforces MFA or the account enabled it
   // (`AuthEnableUserMfa`). Phone-code, email-code, and passkey logins already count
-  // as MFA-verified and always return `FLOW_STATE_AUTHENTICATED`.
+  // as MFA-verified and always return `FLOW_STATE_AUTHENTICATED`. An SSO login is
+  // not MFA-verified, and returns `federated` whatever its state.
+  //
+  // An SSO login signs in the identity provider's user, which must already hold an
+  // `asn` account (linked earlier, or linked now by a proven email). Its errors
+  // carry meta `provider`:
+  // - `shared.auth.oauth.denied`: the user cancelled or the provider refused.
+  // - `shared.auth.oauth.email_not_available`: the provider sent no usable email.
+  // - `shared.auth.oauth.code_invalid`, `shared.request.param_invalid` (meta
+  //   `field=state`): a reused code or a stale callback; restart the sign-in.
+  // - `shared.auth.oauth.token_invalid`: the provider's ID token failed checks.
+  // - `shared.auth.permission_denied` (meta `cause` `guest` or `subject_changed`).
+  // - `shared.auth.login_method_not_allowed` (meta `method=sso`): the connection was
+  //   disabled or deleted meanwhile.
+  // - `shared.request.feature_disabled`, `shared.dependency.*`: the organization's
+  //   sign-in is unavailable.
   //
   // A failed proof counts against the flow's attempt limit; the same `flowToken`
   // can be retried until the limit or expiry is reached.
@@ -963,6 +981,336 @@ service Management {
   rpc AuthUnbindPasskey (Auth.UnbindPasskey) returns (Empty) {
     option (google.api.http) = {
       delete: "/auth/bind/passkey"
+    };
+  }
+
+  // Removes an enterprise SSO identity from an account.
+  //
+  // The identity is the one listed in `User.federatedIdentities`; its tenant must
+  // have a bound connection in `asn`. It belongs to the tenant, so it is removed
+  // from the account in every service.
+  //
+  // Auth: requires `X-Auth-Token`. Omit `accountId` (or pass the caller's own id) to
+  // act on the caller; any other `accountId` requires an ASN administrator.
+  //
+  // Request: query parameters `accountId` (optional), `issuer` and `subject`
+  // (required), e.g. `DELETE /auth/bind/sso?issuer=<url>&subject=<sub>`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=issuer` or `field=subject`).
+  // - `shared.auth.permission_denied`: non-administrator targeting another account.
+  // - `shared.resource.not_found`: no bound connection of `asn` for the identity's tenant.
+  // - `shared.account.cannot_delete_last_login`: it is the account's last login method.
+  // - `shared.request.feature_disabled`: SSO is not configured for `asn` in IAM.
+  rpc AuthUnbindSsoIdentity (Sso.IdentityUnbindReq) returns (Empty) {
+    option (google.api.http) = {
+      delete: "/auth/bind/sso"
+    };
+  }
+
+  // --- Enterprise SSO ---
+  //
+  // Staff of a customer sign in to ASN with their company's identity provider
+  // (Microsoft Entra ID, or any OpenID Connect provider). IAM runs the protocol and
+  // keeps every secret. A connection enables one identity-provider tenant (one
+  // organization) for `asn`: it is inert until bound by a setup sign-in that proves
+  // control of the tenant, and routes the tenant's proven email domains once
+  // enabled. SSO works only when IAM has `sso.services.asn` configured; otherwise
+  // every SSO call fails `shared.request.feature_disabled` and
+  // `AuthListLoginMethods` omits `CREDENTIAL_METHOD_SSO`.
+  //
+  // Connect an organization, one of:
+  // - Entra through the platform app: `InitSsoSetup` (purpose `create`) ->
+  //   `AuthorizeSsoSetup` -> browser at the provider -> `CompleteSsoSetup` (code;
+  //   returns `consent`) -> signer confirms -> browser to `consent.nextUrl` ->
+  //   `CompleteSsoSetup` (consent return; returns `completed`).
+  // - An own app or OIDC: `CreateSsoConnection` -> a `test` setup, which binds the
+  //   connection when the signer proves administrative control.
+  // Then `AddSsoDomain` / `VerifySsoDomain` for domains the provider did not report,
+  // and `UpdateSsoConnection` with `status` `enabled`.
+  //
+  // The setup token is a bearer secret that may be handed to the customer's IT
+  // administrator in a link: `AuthorizeSsoSetup` and `CompleteSsoSetup` are public
+  // and keyed by it. The call that completes a setup writes at once, so a client
+  // completes it only on the signer's confirmation, taken in the browser tab that
+  // received the provider's response, and calls `AuthorizeSsoSetup` only on the
+  // signer's action.
+
+  // Says whether an email's domain has an enabled SSO connection in `asn`.
+  //
+  // Use it on the login page after the user typed an email: offer SSO when
+  // `available` (first when `enforced`, always with a way to other methods). The
+  // answer depends only on the domain, never on whether an account exists.
+  //
+  // Auth: public; no `X-Auth-Token` is needed.
+  //
+  // Request: query parameter `email` (required), e.g. `GET /auth/sso/lookup?email=a@example.com`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=email`).
+  // - `shared.request.feature_disabled`: SSO is not configured for `asn` in IAM.
+  rpc AuthSsoLookup (Auth.Email) returns (Sso.LookupResult) {
+    option (google.api.http) = {
+      get: "/auth/sso/lookup"
+    };
+  }
+
+  // Lists the SSO connections of `asn`.
+  //
+  // Auth: requires `X-Auth-Token` and `VIEW` on `account`.
+  //
+  // Errors: `shared.request.feature_disabled`: SSO is not configured for `asn` in IAM.
+  rpc ListSsoConnections (Empty) returns (Sso.Connections) {
+    option (google.api.http) = {
+      get: "/sso/connections"
+    };
+  }
+
+  // Returns one SSO connection.
+  //
+  // Auth: requires `X-Auth-Token` and `VIEW` on `account`.
+  //
+  // Request: query parameter `id` (required), e.g. `GET /sso/connection?id=<id>`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=id`).
+  // - `shared.resource.not_found`: no such connection in `asn`.
+  rpc GetSsoConnection (Sso.ConnectionId) returns (Sso.Connection) {
+    option (google.api.http) = {
+      get: "/sso/connection"
+    };
+  }
+
+  // Creates an unbound own-app connection, disabled.
+  //
+  // For an OIDC provider, or Entra with the customer's own app registration. Bind
+  // it with a `test` setup (`InitSsoSetup`), then enable it. An Entra connection
+  // through the platform app is created by a `create` setup instead.
+  //
+  // Auth: requires `X-Auth-Token` and `ADD` on `account`.
+  //
+  // Errors:
+  // - `shared.request.param_invalid` (meta `field`): a missing or malformed setting.
+  // - `shared.request.feature_disabled`: SSO is not configured for `asn`, or no
+  //   key to store client secrets is configured in IAM (meta `field=client_secret`).
+  rpc CreateSsoConnection (Sso.ConnectionCreate) returns (Sso.Connection) {
+    option (google.api.http) = {
+      post: "/sso/connection"
+      body: "*"
+    };
+  }
+
+  // Changes the settings of an SSO connection that are set in the request.
+  //
+  // The tenant fields (provider, cloud, tenant, issuer, subject claim and scope)
+  // cannot change. Setting `status` to `enabled` routes every proven domain of the
+  // tenant to this connection.
+  //
+  // Auth: requires `X-Auth-Token` and `UPDATE` on `account`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=id`).
+  // - `shared.request.param_invalid` (meta `field`): a malformed value.
+  // - `shared.resource.state_invalid`: enabling an unbound connection.
+  // - `shared.resource.not_found`: no such connection in `asn`.
+  rpc UpdateSsoConnection (Sso.ConnectionUpdate) returns (Sso.Connection) {
+    option (google.api.http) = {
+      put: "/sso/connection"
+      body: "*"
+    };
+  }
+
+  // Deletes an SSO connection.
+  //
+  // Federated identities stay on their accounts, so a connection created later for
+  // the same tenant finds the same accounts.
+  //
+  // Auth: requires `X-Auth-Token` and `DELETE` on `account`.
+  //
+  // Request: query parameter `id` (required), e.g. `DELETE /sso/connection?id=<id>`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=id`).
+  // - `shared.resource.not_found`: no such connection in `asn`.
+  rpc DeleteSsoConnection (Sso.ConnectionId) returns (Empty) {
+    option (google.api.http) = {
+      delete: "/sso/connection"
+    };
+  }
+
+  // Checks that the provider of an SSO connection is reachable with its settings.
+  //
+  // Fetches the issuer's discovery document and keys. It proves neither the client
+  // secret nor control of the tenant; a `test` setup does.
+  //
+  // Auth: requires `X-Auth-Token` and `VIEW` on `account`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=id`).
+  // - `shared.resource.not_found`: no such connection in `asn`.
+  rpc ValidateSsoConnection (Sso.ConnectionId) returns (Sso.Validation) {
+    option (google.api.http) = {
+      post: "/sso/connection/validate"
+      body: "*"
+    };
+  }
+
+  // Starts an SSO setup flow and returns its setup token.
+  //
+  // Purposes: `create` creates an Entra connection through the platform app (needs
+  // `provider` `entra`, `cloud` and `displayName`); `refresh` re-consents a
+  // platform-app connection and adds the provider's verified domains; `test` signs
+  // in through any connection and binds it when the signer proves administrative
+  // control. The token is a bearer secret that expires at `expireAt` (IAM default
+  // 7 days); hand it only to the signer.
+  //
+  // Auth: requires `X-Auth-Token`; `ADD` on `account` for `create`, `UPDATE` on
+  // `account` for `refresh` and `test`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=purpose` or
+  //   `field=redirect_uri`).
+  // - `shared.request.param_invalid` (meta `field`): an unknown purpose, a redirect
+  //   URI IAM has not configured for `asn`, or a missing setting of the purpose.
+  // - `shared.resource.not_found`: `refresh` / `test` of no such connection.
+  rpc InitSsoSetup (Sso.SetupInit) returns (Sso.SetupToken) {
+    option (google.api.http) = {
+      post: "/sso/setup"
+      body: "*"
+    };
+  }
+
+  // Returns the authorization URL that sends the signer's browser to the provider
+  // for a setup flow.
+  //
+  // Call it only on the signer's action, never on page load. Only the latest URL
+  // completes; on a flow waiting for consent it starts over.
+  //
+  // Auth: public; the setup token is the credential.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=setup_token`).
+  // - `shared.resource.not_found`: an unknown or expired setup token.
+  rpc AuthorizeSsoSetup (Sso.SetupTokenReq) returns (Sso.SetupAuthorizeRes) {
+    option (google.api.http) = {
+      post: "/sso/setup/authorize"
+      body: "*"
+    };
+  }
+
+  // Completes a step of a setup flow with the provider's callback.
+  //
+  // Returns exactly one of `consent`, `completed` or `test`. An Entra `create` or
+  // `refresh` takes two calls: the code (writes nothing, returns `consent`; show its
+  // tenant, organization and domains to the signer and, on confirmation, send the
+  // browser to `consent.nextUrl` from the same tab), then the consent return
+  // (writes, returns `completed`). A flow allows five failed completions.
+  //
+  // Auth: public; the setup token is the credential.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=setup_token`).
+  // - `shared.resource.not_found`: an unknown or expired setup token.
+  // - `shared.auth.oauth.*`, `shared.request.param_invalid` (meta `field=state`):
+  //   the provider refused or the callback is stale; start the sign-in again.
+  rpc CompleteSsoSetup (Sso.SetupCompleteReq) returns (Sso.SetupResult) {
+    option (google.api.http) = {
+      post: "/sso/setup/complete"
+      body: "*"
+    };
+  }
+
+  // Adds an email domain to a bound connection's tenant, pending a DNS proof.
+  //
+  // Returns the TXT record to publish; `VerifySsoDomain` checks it. On a domain
+  // already proven it records a re-proof. A tenant holds at most 100 domains.
+  //
+  // Auth: requires `X-Auth-Token` and `UPDATE` on `account`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=connection_id` or `field=domain`).
+  // - `shared.request.param_invalid`: a public mail domain or a malformed domain.
+  // - `shared.resource.state_invalid`: the connection is not bound.
+  rpc AddSsoDomain (Sso.DomainReq) returns (Sso.DomainProof) {
+    option (google.api.http) = {
+      post: "/sso/connection/domain"
+      body: "*"
+    };
+  }
+
+  // Proves a pending domain by its DNS TXT record.
+  //
+  // A domain proven for another tenant moves to this one; `movedFrom` names that
+  // tenant.
+  //
+  // Auth: requires `X-Auth-Token` and `UPDATE` on `account`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=connection_id` or `field=domain`).
+  // - `shared.request.param_invalid` (meta `cause=txt_not_found`): no matching record.
+  // - `shared.resource.state_invalid`: the connection is not bound.
+  rpc VerifySsoDomain (Sso.DomainReq) returns (Sso.DomainVerifyRes) {
+    option (google.api.http) = {
+      post: "/sso/connection/domain/verify"
+      body: "*"
+    };
+  }
+
+  // Removes an email domain from a bound connection's tenant.
+  //
+  // Auth: requires `X-Auth-Token` and `UPDATE` on `account`.
+  //
+  // Request: query parameters `connectionId` and `domain` (both required).
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=connection_id` or `field=domain`).
+  // - `shared.resource.in_use`: a bound connection of another service uses the tenant.
+  // - `shared.resource.state_invalid`: the connection is not bound.
+  rpc RemoveSsoDomain (Sso.DomainReq) returns (Empty) {
+    option (google.api.http) = {
+      delete: "/sso/connection/domain"
+    };
+  }
+
+  // Lists the `asn` accounts holding an identity of a bound connection's tenant.
+  //
+  // Ordered by last SSO login, then account ID. `lastLoginBefore`, unless 0, keeps
+  // the accounts last signed in through SSO strictly before it: members who stopped
+  // signing in. A session refresh does not re-run SSO, and a login by another
+  // method does not count.
+  //
+  // Auth: requires `X-Auth-Token` and `VIEW` on `account`.
+  //
+  // Request: query parameters `connectionId` (required), `offset`, `limit` (0 lists
+  // every row) and `lastLoginBefore` (UNIX seconds).
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=connection_id`).
+  // - `shared.resource.state_invalid`: the connection is not bound.
+  rpc ListSsoIdentities (Sso.IdentityListReq) returns (Sso.IdentityList) {
+    option (google.api.http) = {
+      get: "/sso/connection/identities"
+    };
+  }
+
+  // Offboards someone who left the customer's organization.
+  //
+  // Clears the email from the account holding it and removes that account's
+  // identities of the connection's tenant, in every service the account is in, so
+  // the next SSO login of a successor creates or links a fresh account. No account
+  // holding the email is success; an account left without a login method stays
+  // until deleted.
+  //
+  // Auth: requires `X-Auth-Token` and `UPDATE` on `account`.
+  //
+  // Errors:
+  // - `shared.request.required_field_missing` (meta `field=connection_id` or `field=email`).
+  // - `shared.request.param_invalid`: the email's domain is not proven for the tenant.
+  // - `shared.resource.state_invalid`: the connection is not bound.
+  rpc ReleaseSsoEmail (Sso.EmailReleaseReq) returns (Empty) {
+    option (google.api.http) = {
+      post: "/sso/connection/releaseEmail"
+      body: "*"
     };
   }
 
@@ -3869,6 +4217,8 @@ message Auth {
     CREDENTIAL_METHOD_GOOGLE            = 8;
     // WebAuthn passkey; no identity at init, proof: assertion in `data`. Init returns `FLOW_STATE_CHALLENGE_REQUIRED`; counts as MFA-verified.
     CREDENTIAL_METHOD_PASSKEY           = 9;
+    // Enterprise SSO; identity `email` and `redirectUri`, proof: the identity provider's callback in `sso`. Init returns `FLOW_STATE_CHALLENGE_REQUIRED`; the challenge is the authorization URL. Not MFA-verified.
+    CREDENTIAL_METHOD_SSO               = 10;
   }
 
   // Proof a user gives in the password flow.
@@ -4033,6 +4383,9 @@ message Auth {
 
     // `FLOW_STATE_MFA_SETUP` only: methods that can be bound now, decided by IAM configuration rather than the account's contacts: TOTP always; SMS when SMS sending is enabled; EMAIL when mail sending is enabled. For SMS/EMAIL the user supplies a new phone/email at setup.
     repeated MfaMethod available_setup_methods = 6;
+
+    // `AuthFlowVerify` of an SSO login only, whatever `state`: the identity provider's user signed in. The MFA steps do not repeat it.
+    Sso.Federated federated = 7;
   }
 
   // Access/refresh token pair, the request and response of `AuthRefreshToken`.
@@ -4183,8 +4536,8 @@ message Auth {
   //
   // Fill the identity for the method's identity kind: `username` for
   // `CREDENTIAL_METHOD_USERNAME_PASSWORD`, `phone` for the `PHONE_*` methods,
-  // `email` for the `EMAIL_*` methods. WeChat, Apple, Google, and passkey leave
-  // all identity fields empty.
+  // `email` for the `EMAIL_*` methods and SSO. WeChat, Apple, Google, and passkey
+  // leave all identity fields empty.
   message FlowInitReq {
     // Descriptor of the device logging in. Required; `name` must be non-empty and IAM checks `category`/`type`/`os`/`language` (see `Device.Info`).
     Device.Info      device_info        = 1;
@@ -4196,13 +4549,15 @@ message Auth {
     string username = 4;
     // Phone (`countryCode` + `number`); required for `CREDENTIAL_METHOD_PHONE_PASSWORD` and `CREDENTIAL_METHOD_PHONE_CODE`. `sendOnlyWhenExists` is ignored.
     Phone  phone    = 5;
-    // Email; required for `CREDENTIAL_METHOD_EMAIL_PASSWORD` and `CREDENTIAL_METHOD_EMAIL_CODE`.
+    // Email; required for `CREDENTIAL_METHOD_EMAIL_PASSWORD`, `CREDENTIAL_METHOD_EMAIL_CODE` and `CREDENTIAL_METHOD_SSO`. For SSO it only routes to the enterprise connection of its domain (see `AuthSsoLookup`): the account signed in is the identity provider's user, who may not hold this email.
     string email    = 6;
+    // `CREDENTIAL_METHOD_SSO` only, required there: the page the identity provider returns the browser to, one of the SSO redirect URIs IAM has configured for `asn`. Ignored by other methods.
+    string redirect_uri = 7;
   }
 
   // Response of `AuthFlowInit`.
   message FlowInitRes {
-    // `FLOW_STATE_CHALLENGE_REQUIRED` (phone code, email code, passkey) or `FLOW_STATE_VERIFY_REQUIRED` (all other methods).
+    // `FLOW_STATE_CHALLENGE_REQUIRED` (phone code, email code, passkey, SSO) or `FLOW_STATE_VERIFY_REQUIRED` (all other methods).
     FlowState state      = 1;
     // Credential-phase flow token for `AuthFlowGetChallenge` / `AuthFlowVerify`. Opaque; IAM default lifetime 10 minutes and 5 failed verifications.
     string    flow_token = 2;
@@ -4230,7 +4585,7 @@ message Auth {
     int64  next   = 2;
     // OTP methods only: the OTP when IAM runs in non-production mode (`result` `2`); empty otherwise.
     string code   = 3;
-    // Passkey login only: JSON-encoded WebAuthn assertion (request) options to sign.
+    // Passkey login: JSON-encoded WebAuthn assertion (request) options to sign. SSO login: the identity provider's authorization URL to send the browser to; calling again replaces it and only the latest one completes.
     string data   = 4;
   }
 
@@ -4258,6 +4613,9 @@ message Auth {
 
     // `CREDENTIAL_METHOD_PASSKEY`: JSON-encoded WebAuthn assertion for the challenge from `AuthFlowGetChallenge` (session and domain are taken from the flow).
     string data = 8;
+
+    // `CREDENTIAL_METHOD_SSO`: the identity provider's callback, taken from the query of the redirect URI by the page that started the flow.
+    Sso.Callback sso = 9;
   }
 
   // Request of `AuthFlowResume`.
@@ -4356,6 +4714,404 @@ message Auth {
 //
 // A device is the client installation an account logs in from; IAM keys sessions
 // by device.
+// Enterprise SSO of `asn` (see the Enterprise SSO rpcs). Times are UNIX seconds,
+// 0 when unset. Enumerated settings are strings with the values listed.
+message Sso {
+  // Identifies one connection.
+  message ConnectionId {
+    // Connection ID. Required.
+    string id = 1;
+  }
+
+  // Email domain of a connection's tenant. A TXT proof is pending until
+  // `pendingExpireAt`: the whole entry when `status` is `pending`, a re-proof of a
+  // proven domain otherwise.
+  message Domain {
+    // Domain name.
+    string name              = 1;
+    // `pending` (no effect yet), `idp_verified` or `dns_verified`.
+    string status            = 2;
+    int64  verified_at       = 3;
+    bool   proof_pending     = 4;
+    int64  pending_expire_at = 5;
+  }
+
+  // Last failed provider request of a connection, cleared by a successful exchange.
+  message LastError {
+    // The shared error code.
+    string code        = 1;
+    // `discovery`, `jwks`, `token` or `graph`.
+    string step        = 2;
+    // The provider's OAuth error.
+    string oauth_error = 3;
+    int64  at          = 4;
+  }
+
+  // An SSO connection: the enablement of one identity-provider tenant in `asn`.
+  // The client secret is never returned; `clientSecretSet` says whether one is
+  // stored. An unbound connection routes no domain and cannot be enabled.
+  message Connection {
+    string id          = 1;
+    int64  created_at  = 2;
+    int64  updated_at  = 3;
+
+    // `entra` or `oidc` (`google_workspace` is not available yet). Immutable.
+    string provider      = 4;
+    // Entra only: `global` or `china`. Immutable.
+    string cloud         = 5;
+    // The provider's organization ID (Entra tenant ID); empty for OIDC. Immutable.
+    string tenant        = 6;
+    // Issuer URL. Immutable.
+    string issuer        = 7;
+    // ID token claim naming the user. Immutable.
+    string subject_claim = 8;
+    // `tenant` (one subject per user) or `client` (pairwise subjects). Immutable.
+    string subject_scope = 9;
+
+    // 1–64 characters; shown on the login page.
+    string display_name      = 10;
+    // `own` (the customer's app) or `platform` (the app configured in IAM).
+    string app               = 11;
+    // Own app only.
+    string client_id         = 12;
+    // Own app only: a client secret is stored.
+    bool   client_secret_set = 13;
+    // `client_secret_basic` or `client_secret_post`.
+    string client_auth       = 14;
+    // Informational.
+    int64  secret_expires_at = 15;
+
+    // A setup sign-in proved control of the tenant.
+    bool   bound                       = 16;
+    // Routes every proven domain of the tenant here; only a bound connection can be enabled.
+    bool   enabled                     = 17;
+    // Only changes `AuthSsoLookup`'s answer (offer SSO first); blocks no other method.
+    bool   enforced                    = 18;
+    // A login may create an account for a provider user who has none. ASN logins
+    // never create accounts, so for `asn` it has no effect.
+    bool   create_accounts             = 19;
+    // What a login does when the email's account holds another subject of the
+    // tenant: `allow` (replace the identity) or `deny`.
+    string on_subject_change           = 20;
+    // The tenant's policy across services: `deny` when any bound connection of the
+    // tenant says `deny`.
+    string effective_on_subject_change = 21;
+    // Opaque to ASN and IAM, at most 64 KiB.
+    string metadata                    = 22;
+    LastError last_error               = 23;
+    // The tenant's domains, once bound.
+    repeated Domain domains            = 24;
+    // Best effort.
+    int64  last_login_at               = 25;
+  }
+
+  // Response of `ListSsoConnections`.
+  message Connections {
+    repeated Connection connections = 1;
+  }
+
+  // Request of `CreateSsoConnection`. An empty field takes IAM's default.
+  message ConnectionCreate {
+    // `entra` or `oidc`. Required.
+    string provider      = 1;
+    // Entra only: `global` (default) or `china`.
+    string cloud         = 2;
+    // Entra only: the directory (tenant) ID.
+    string tenant        = 3;
+    // OIDC only: an absolute https URL naming one organization.
+    string issuer        = 4;
+    // OIDC only; default `sub`. Never a mutable claim such as email.
+    string subject_claim = 5;
+    // OIDC only, required there: `tenant` or `client`.
+    string subject_scope = 6;
+
+    // 1–64 characters. Required.
+    string display_name      = 7;
+    string client_id         = 8;
+    string client_secret     = 9;
+    // Default `client_secret_basic`.
+    string client_auth       = 10;
+    int64  secret_expires_at = 11;
+
+    bool   enforced          = 12;
+    // Default true.
+    optional bool create_accounts = 13;
+    // Default `allow`.
+    string on_subject_change = 14;
+    string metadata          = 15;
+  }
+
+  // Request of `UpdateSsoConnection`: the fields that are set change. An empty
+  // `clientSecret` clears the stored one.
+  message ConnectionUpdate {
+    // Connection ID. Required.
+    string id = 1;
+    optional string display_name      = 2;
+    optional string client_id         = 3;
+    optional string client_secret     = 4;
+    optional string client_auth       = 5;
+    optional int64  secret_expires_at = 6;
+    optional bool   enabled           = 7;
+    optional bool   enforced          = 8;
+    optional bool   create_accounts   = 9;
+    optional string on_subject_change = 10;
+    optional string metadata          = 11;
+  }
+
+  // Response of `ValidateSsoConnection`: `ok`, or the failing `step`
+  // (`discovery`, `issuer_mismatch`, `jwks`) with its shared dependency `code`.
+  message Validation {
+    bool   ok   = 1;
+    string step = 2;
+    string code = 3;
+  }
+
+  // Request of `InitSsoSetup`.
+  message SetupInit {
+    // `create`, `refresh` or `test`. Required.
+    string purpose       = 1;
+    // One of the SSO redirect URIs IAM has configured for `asn`. Required.
+    string redirect_uri  = 2;
+    // `refresh` and `test`: the connection.
+    string connection_id = 3;
+    // `create`: `entra`.
+    string provider      = 4;
+    // `create`: `global` or `china`.
+    string cloud         = 5;
+    // `create`: the new connection's display name.
+    string display_name  = 6;
+    // `create`: the new connection's metadata.
+    string metadata      = 7;
+  }
+
+  // Response of `InitSsoSetup`.
+  message SetupToken {
+    // Bearer secret of the setup flow.
+    string setup_token = 1;
+    int64  expire_at   = 2;
+  }
+
+  // Request of `AuthorizeSsoSetup`.
+  message SetupTokenReq {
+    // Required.
+    string setup_token = 1;
+  }
+
+  // Response of `AuthorizeSsoSetup`.
+  message SetupAuthorizeRes {
+    // Authorization URL to send the signer's browser to.
+    string url = 1;
+  }
+
+  // One provider callback of a setup flow, taken from the query of the redirect
+  // URI: `code` and `state`; `error`, `errorDescription` and `state`; or, for the
+  // consent return of an Entra `create` or `refresh`, `adminConsent`, `tenant` and
+  // `state`. `clientSecret` is for the `test` of an OIDC connection only: it proves
+  // the signer holds the client and is never stored.
+  message SetupCallback {
+    string state             = 1;
+    string code              = 2;
+    string error             = 3;
+    string error_description = 4;
+    string admin_consent     = 5;
+    string tenant            = 6;
+    string client_secret     = 7;
+  }
+
+  // Request of `CompleteSsoSetup`.
+  message SetupCompleteReq {
+    // Required.
+    string        setup_token = 1;
+    SetupCallback callback    = 2;
+  }
+
+  // Entra `create` or `refresh` waiting for the tenant's admin consent: show the
+  // tenant, organization and domains to the signer and, on confirmation, send the
+  // browser to `nextUrl` from the same tab. Nothing is written yet.
+  message ConsentStep {
+    string tenant                    = 1;
+    string organization              = 2;
+    repeated string verified_domains = 3;
+    string next_url                  = 4;
+  }
+
+  // A domain a completed setup did not add.
+  message RejectedDomain {
+    string domain = 1;
+    // `blocked` (a public mail domain), `proven_elsewhere` or `over_cap`.
+    string reason = 2;
+  }
+
+  // A completed `create` or `refresh`: the connection is bound, and a new one is
+  // disabled. Confirm the tenant, organization and domains with whoever started
+  // the setup before enabling it; delete a created connection they reject.
+  message SetupCompleted {
+    Connection connection                    = 1;
+    string tenant                            = 2;
+    string organization                      = 3;
+    repeated string verified_domains         = 4;
+    repeated RejectedDomain rejected_domains = 5;
+  }
+
+  // What a `test` sign-in found; it writes nothing but the binding. `subject`,
+  // `email` and `outcome` are for managers of the connection; show anyone else only
+  // `adminVerified` and the tenant.
+  message TestResult {
+    string issuer          = 1;
+    string tenant          = 2;
+    string subject         = 3;
+    string email           = 4;
+    bool   email_usable    = 5;
+    // What a real sign-in by this user would do: `match_subject`, `link_email`,
+    // `subject_change_allow`, `subject_change_deny`, `create` or `error`.
+    string outcome         = 6;
+    // IAM error envelope when `outcome` is `error`.
+    string error           = 7;
+    // A likely wrong subject scope (pairwise provider declared `tenant`).
+    bool   subject_differs = 8;
+
+    bool   bound           = 9;
+    // IAM error envelope when binding failed.
+    string binding_error   = 10;
+    // e.g. `not_admin`.
+    string binding_cause   = 11;
+    // The signer proved administrative control of the tenant (Entra: an
+    // administrator role; OIDC: the client secret given to the test). Evidence,
+    // not approval.
+    bool   admin_verified  = 12;
+  }
+
+  // Response of `CompleteSsoSetup`: exactly one field is set.
+  message SetupResult {
+    ConsentStep    consent   = 1;
+    SetupCompleted completed = 2;
+    TestResult     test      = 3;
+  }
+
+  // Request of `AddSsoDomain`, `VerifySsoDomain` and `RemoveSsoDomain`.
+  message DomainReq {
+    // Required.
+    string connection_id = 1;
+    // Required.
+    string domain        = 2;
+  }
+
+  // Response of `AddSsoDomain`: the domain and the DNS TXT record that proves it.
+  message DomainProof {
+    Domain domain    = 1;
+    // `_iam-sso.<domain>`.
+    string txt_name  = 2;
+    // `iam-sso-verification=<token>`.
+    string txt_value = 3;
+  }
+
+  // An identity-provider tenant.
+  message TenantRef {
+    string issuer = 1;
+    string tenant = 2;
+  }
+
+  // Response of `VerifySsoDomain`.
+  message DomainVerifyRes {
+    Domain    verified   = 1;
+    // The tenant the domain was proven for before; null when none.
+    TenantRef moved_from = 2;
+  }
+
+  // Response of `AuthSsoLookup`.
+  message LookupResult {
+    bool   available    = 1;
+    // Offer SSO first; other methods stay allowed.
+    bool   enforced     = 2;
+    // The connection's.
+    string display_name = 3;
+  }
+
+  // The identity provider's answer to an SSO login, from the query of the redirect
+  // URI: `code` and `state`, or `error`, `errorDescription` and `state`.
+  message Callback {
+    string code              = 1;
+    string state             = 2;
+    string error             = 3;
+    string error_description = 4;
+  }
+
+  // The provider's user an SSO login signed in.
+  message Federated {
+    string connection_id   = 1;
+    // The connection's.
+    string metadata        = 2;
+    string issuer          = 3;
+    string tenant          = 4;
+    string subject         = 5;
+    // Set only when usable: its domain is proven for the tenant.
+    string email           = 6;
+    string name            = 7;
+    // This login linked the identity to the account holding the email.
+    bool   linked          = 8;
+    // This login replaced the account's identity of the tenant (the email changed
+    // hands at the provider).
+    bool   subject_changed = 9;
+  }
+
+  // A provider user held by an account.
+  message FederatedIdentity {
+    string issuer        = 1;
+    string tenant        = 2;
+    string subject       = 3;
+    // The client ID the ID token was issued to.
+    string audience      = 4;
+    string email         = 5;
+    string name          = 6;
+    int64  linked_at     = 7;
+    // The last SSO login in any service.
+    int64  last_login_at = 8;
+  }
+
+  // Request of `AuthUnbindSsoIdentity`, sent as query parameters.
+  message IdentityUnbindReq {
+    // Account ID (UUID). Optional: empty means the caller; another account requires an administrator.
+    string account_id = 1;
+    // Required.
+    string issuer     = 2;
+    // Required.
+    string subject    = 3;
+  }
+
+  // Request of `ListSsoIdentities`, sent as query parameters.
+  message IdentityListReq {
+    // Required.
+    string connection_id     = 1;
+    int64  offset            = 2;
+    // 0 lists every row.
+    int64  limit             = 3;
+    // UNIX seconds; 0 keeps every row.
+    int64  last_login_before = 4;
+  }
+
+  // One account with its identities of the tenant.
+  message IdentityRow {
+    string account_id                     = 1;
+    // The newest of the identities'.
+    int64  last_login_at                  = 2;
+    repeated FederatedIdentity identities = 3;
+  }
+
+  // Response of `ListSsoIdentities`.
+  message IdentityList {
+    repeated IdentityRow rows = 1;
+    int64 total               = 2;
+  }
+
+  // Request of `ReleaseSsoEmail`.
+  message EmailReleaseReq {
+    // Required.
+    string connection_id = 1;
+    // Required.
+    string email         = 2;
+  }
+}
+
 message Device {
   // Device descriptor sent at login (`Auth.FlowInitReq.deviceInfo`).
   //
@@ -4699,6 +5455,9 @@ message User {
   // `contact_group`, `incident`, `log`, `audit`). Filled only by
   // `AuthGetCurrentUser`.
   map<string, uint32> permissions = 19;
+  // Enterprise SSO identities of the account whose tenant has a bound
+  // connection in the viewed service; empty when none.
+  repeated Sso.FederatedIdentity federated_identities = 20;
 
   // Request of `RenameUser`.
   message Rename {

@@ -19,6 +19,7 @@
 # Role
 # Policy
 #
+# Enterprise SSO
 # Testing
 
 ## Services
@@ -216,6 +217,43 @@ verification_code:
 #    timeouts:
 #      login: 300 # session expiration in seconds, Default: 300
 #      registration: 300 # session expiration in seconds, Default: 300
+
+## Enterprise SSO
+#
+# A service listed under "services" lets its customers connect their own identity
+# provider (Microsoft Entra ID, or any OpenID Connect provider), so that their staff sign
+# in with it. SSO stays off for a listed service unless it is also in services_provisioned
+# and account.unique_fields.email is true. Customer connections, tenants and their proven
+# domains live in the database, not here.
+#sso:
+#  # Key that encrypts the client secrets customers enter for apps of their own. The file
+#  # holds the base64 of 32 random bytes:
+#  #   head -c 32 /dev/urandom | base64 > /etc/sapphire/cert/sso.key
+#  # Without it, a connection with its own client secret cannot be created. Keep the key:
+#  # a different key leaves every stored secret unreadable until it is entered again.
+#  # Default: none
+#  secret_key_file: "/etc/sapphire/cert/sso.key"
+#  # Email domains no customer may claim. A list here replaces the built-in list of public
+#  # mail domains (gmail.com, outlook.com, qq.com, 163.com and others).
+#  # Default: the built-in list
+#  blocked_domains: [ "gmail.com", "outlook.com", "qq.com", "163.com" ]
+#  setup_ttl: "168h" # Lifetime of a setup link handed to a customer's administrator, as a Go duration. Default: "168h"
+#  services:
+#    asn:
+#      # Pages of the service the identity provider returns the browser to, for sign-in and
+#      # setup alike. Absolute https URLs (http loopback also in dev mode); at least one.
+#      redirect_uris: [ "https://asn.example.com/sso/callback" ]
+#      # Apps registered once per service and provider, so that a customer connects in a
+#      # few clicks instead of registering an app of its own. Optional; without one,
+#      # customers register their own app. entra_global is a multitenant Entra app (Web
+#      # platform) with the redirect_uris above, the email, acct and auth_time optional ID
+#      # token claims, the "Directory roles" groups claim, and the delegated Microsoft Graph
+#      # User.Read permission. entra_china and google are read but not used yet.
+#      platform_apps:
+#        entra_global:
+#          client_id: "REPLACE_WITH_APPLICATION_ID"
+#          client_secret: "REPLACE_WITH_CLIENT_SECRET" # client_id and client_secret go together
+#          secret_expires_at: "2028-12-31" # A date or RFC 3339 time, informational; IAM warns at startup within 30 days of it. Default: none
 
 ## LDAP Configurations
 #ldap:
