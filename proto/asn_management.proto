@@ -3629,7 +3629,8 @@ service Management {
   // The overview: CPU and load averaged over the nodes' latest samples,
   // memory and disk as 100 x sum used / sum total, traffic summed with the
   // up interfaces' speed as `maxSpeed` (bps), and the incidents of the
-  // nodes started within the time range, every namespace, by level.
+  // nodes started within the time range or started before it and open now,
+  // every namespace, by level (`ListIncidents` with `includeOpen`).
   rpc GetDashboardOverview         (Dashboard.Req)                        returns (Dashboard.Overview) {
     option (google.api.http) = {
       get: "/dashboard/resource-overview"
@@ -4131,9 +4132,12 @@ message Empty {}
 // Geographic location and location tier of a network or node.
 //
 // Used in network and node requests (create/update) and responses. In responses
-// the whole object is omitted when no location was set.
+// the whole object is omitted when no location was set, and `latitude` and
+// `longitude` when it has no coordinates.
 //
-// Validation on create/update (failure returns `shared.request.param_invalid`,
+// A create/update with only one of `latitude` and `longitude` fails with
+// `shared.request.param_invalid` (meta `field=location`), for a root network
+// too. The other validation on create/update (failure returns `shared.request.param_invalid`,
 // meta `field=location`) is skipped for a root network (no parent):
 // - `latitude` must be in [-90, 90] and `longitude` in [-180, 180].
 // - Walking up from the parent network (for a node: its network), the first
@@ -4142,10 +4146,13 @@ message Empty {}
 //   must not be a larger tier than the reference's tier (equal is allowed). If
 //   none is found, the tier is not checked.
 message Location {
-  // Latitude in degrees, -90 to 90.
-  double latitude = 1;
-  // Longitude in degrees, -180 to 180.
-  double longitude = 2;
+  // Latitude in degrees, -90 to 90. Absent when the location has no
+  // coordinates; given together with `longitude` or not at all. (0, 0) is
+  // read as no coordinates.
+  optional double latitude = 1;
+  // Longitude in degrees, -180 to 180. Absent when the location has no
+  // coordinates.
+  optional double longitude = 2;
   // Altitude; stored and returned as given, not validated.
   double altitude = 3;
   // Free-form street address.
@@ -5458,6 +5465,11 @@ message User {
   // Enterprise SSO identities of the account whose tenant has a bound
   // connection in the viewed service; empty when none.
   repeated Sso.FederatedIdentity federated_identities = 20;
+  // The services the account is registered with: `asn` first, then the loaded
+  // services by name. A service refuses an account that is not registered with
+  // it, whatever the account's ASN groups grant. Filled only by
+  // `AuthGetCurrentUser`.
+  repeated string services = 21;
 
   // Request of `RenameUser`.
   message Rename {
@@ -7318,7 +7330,7 @@ message HostMetrics {
     map<string, double> fields = 3;
     map<string, string> tags = 4;
     // ListHostMetrics only: the node's risk (`none`, or the highest level of
-    // its incidents open or opened within 24 hours) and open incidents.
+    // its open incidents) and the count of open incidents.
     string risk = 5;
     int32 open_incidents = 6;
   }
@@ -7613,6 +7625,11 @@ message Events {
     repeated string services = 15;
     // These incidents, at most 1000.
     repeated string ids = 18;
+    // With `start`: also the incidents started before it and open now, as
+    // `alertEvents` of `GetDashboardOverview` counts them. The other
+    // conditions apply to them too; no effect when `states` leaves out
+    // `open`.
+    bool include_open = 19;
   }
   message Incident {
     string id = 1;
