@@ -13,10 +13,12 @@ github.com/amianetworks/am.modules/v27 v27.0.18/go.mod h1:bA0awFVBI8LsvhFVoEzL74
 github.com/amianetworks/am.modules/v27 v27.0.19/go.mod h1:bA0awFVBI8LsvhFVoEzL749oV0tkqtWf3DK35yQ0a5Q=
 github.com/amianetworks/am.modules/v27 v27.1.1/go.mod h1:LMmwUAGiT76im3zA6vnqRk83lVxjUblMbsLtfYCxTM8=
 github.com/amianetworks/am.modules/v27 v27.1.3/go.mod h1:LMmwUAGiT76im3zA6vnqRk83lVxjUblMbsLtfYCxTM8=
+github.com/amianetworks/am.modules/v27 v27.2.0/go.mod h1:LMmwUAGiT76im3zA6vnqRk83lVxjUblMbsLtfYCxTM8=
 github.com/amianetworks/asn-service-api/v27 v27.9.0 h1:/lsvApkKZxSDhiW7YiSN0gwgKresMhjn9deheHsg1Gk=
 github.com/amianetworks/asn-service-api/v27 v27.9.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
 github.com/amianetworks/asn-service-api/v27 v27.10.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
 github.com/amianetworks/asn-service-api/v27 v27.11.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
+github.com/amianetworks/asn-service-api/v27 v27.12.0/go.mod h1:X6C2uc2eacjvRXkedxQ+9eEIhL5jpTw0e/djLHcDs5g=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
