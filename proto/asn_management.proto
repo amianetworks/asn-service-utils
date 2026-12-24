@@ -3936,14 +3936,21 @@ service Management {
       get: "/events/contact-group"
     };
   }
-  // Create a contact group.
+  // Create a contact group. Its name is unique in its root (or the platform
+  // scope) and namespace, exact match.
+  //
+  // Errors: `shared.resource.already_exists` (`errMeta.name`) when a contact
+  // group of the same root and namespace has the name.
   rpc CreateContactGroup           (Events.ContactGroup)                returns (Events.ContactGroup) {
     option (google.api.http) = {
       post: "/events/contact-group"
       body: "*"
     };
   }
-  // Replace a contact group; its root stays.
+  // Replace a contact group; its root and namespace stay.
+  //
+  // Errors: `shared.resource.already_exists` (`errMeta.name`) when the name
+  // changes to one another contact group of the same root and namespace has.
   rpc UpdateContactGroup           (Events.ContactGroup)                returns (Events.ContactGroup) {
     option (google.api.http) = {
       put: "/events/contact-group"
@@ -7620,13 +7627,17 @@ message Events {
     reserved 6, 8, 9, 11;
     reserved "service", "scope", "devices", "bound";
     string root_id = 1;
+    // The name, or the display name in any language, contains it,
+    // case-insensitive.
     string keyword = 2;
     string enable = 3; // "", "true" or "false"
     int32 page = 4;
     int32 page_size = 5;
     repeated string services = 12; // namespaces; empty: every namespace
     repeated string items = 7; // rules on these data items
-    string node_id = 10; // rules whose devices include the node
+    string node_id = 10; // as one more of node_ids
+    // Rules whose devices include any of the nodes.
+    repeated string node_ids = 15;
     // Rules of these fixed levels; a rule whose level comes from the data
     // (level_from) matches none.
     repeated string levels = 13;
@@ -7642,7 +7653,8 @@ message Events {
     string root_id = 1;
     string network_id = 2;
     bool include_subnetwork = 3;
-    string rule_id = 4;
+    string rule_id = 4; // as one more of rule_ids
+    repeated string rule_ids = 20; // incidents of these event rules
     repeated string levels = 5;
     repeated string states = 16; // open, closed, recorded
     int64 start = 7;
@@ -7651,7 +7663,9 @@ message Events {
     int32 page_size = 10;
     repeated string node_ids = 12; // incidents of these nodes
     repeated string items = 13; // incidents of rules on these data items
-    string keyword = 14; // the rule name contains it, case-insensitive
+    // The rule's name, or its display name in any language, contains it,
+    // case-insensitive.
+    string keyword = 14;
     // Namespaces; empty: every namespace, those of removed services too.
     repeated string services = 15;
     // These incidents, at most 1000.
@@ -7707,7 +7721,9 @@ message Events {
     int32 page_size = 4;
     repeated string services = 5; // namespaces; empty: every namespace
     string enable = 6; // "", "true" or "false"
-    string contact_group_id = 10; // rules naming this contact group
+    string contact_group_id = 10; // as one more of contact_group_ids
+    // Rules naming any of these contact groups.
+    repeated string contact_group_ids = 11;
   }
   message ContactGroupListReq {
     reserved 6;
@@ -7789,12 +7805,15 @@ message Events {
   }
   message DeliveryListReq {
     string root_id = 1;
-    string notify_rule_id = 2;
+    string notify_rule_id = 2; // as one more of notify_rule_ids
     int64 start = 3;
     int64 stop = 4;
     int32 page = 5;
     int32 page_size = 6;
-    string service = 7; // the namespace, asn by default
+    string service = 7; // as one more of services
+    // Namespaces; empty, with `service` empty too: asn.
+    repeated string services = 8;
+    repeated string notify_rule_ids = 9; // deliveries of these notify rules
   }
   // A mail delivery: status sent, failed, dropped or kind_unavailable.
   message Mail {
@@ -7829,11 +7848,16 @@ message Audit {
     reserved 7, 15;
     reserved "subject_id", "origins";
     // The `Service` tag: the service whose data or function the record is
-    // about; `asn` for ASN's own.
+    // about; `asn` for ASN's own. As one more of `services`.
     string service = 1;
+    // Services as `service`, any of them. Event types, operations, object
+    // types and tags need exactly one service in all.
+    repeated string services = 27;
     // The `Caller` tag: `asn` for the management API and ASN itself, the
-    // service for the service API.
+    // service for the service API. As one more of `callers`.
     string caller = 2;
+    // Callers as `caller`, any of them.
+    repeated string callers = 28;
     // Root networks, or `platform` for what belongs to no root. Not with
     // `networkId`.
     repeated string root_ids = 3;
@@ -7851,17 +7875,19 @@ message Audit {
     repeated string usernames = 26;
     // `account`, `service`, `system`.
     repeated string subject_types = 8;
-    // Event types, such as `asn.node`; see GetAuditCatalog. Needs `service`:
-    // event types, operations and object types are a catalog's.
+    // Event types, such as `asn.node`; see GetAuditCatalog. Needs exactly
+    // one service: event types, operations and object types are a catalog's.
     repeated string event_types = 9;
-    // Operation codes; see GetAuditCatalog. Needs `service`.
+    // Operation codes; see GetAuditCatalog. Needs exactly one
+    // service.
     repeated int64 operations = 10;
     // `success`, `failed`.
     repeated string results = 11;
     // `info`, `warn`, `low`, `medium`, `high`, `critical`; `low` and above
     // are alarms.
     repeated string risk_levels = 12;
-    // Object types, such as `node`; see GetAuditCatalog. Needs `service`.
+    // Object types, such as `node`; see GetAuditCatalog. Needs exactly
+    // one service.
     repeated string object_types = 13;
     // Object IDs.
     repeated string object_ids = 14;
@@ -7881,11 +7907,13 @@ message Audit {
     int64 bucket_seconds = 21;
     // GetAuditSummary: subjects in `topAlarmSubjects`; 0 means 10.
     int32 top = 22;
-    // The device an account acted from.
+    // The device an account acted from. As one more of `device_ids`.
     string device_id = 23;
+    // Devices as `device_id`, any of them.
+    repeated string device_ids = 29;
     // A service's own tags, each `key=value`: a key matches any of its
     // values, every key must match (`?tags=Role=admin&tags=Role=user`).
-    // Needs `service`, and every key one that service declares (see
+    // Needs exactly one service, and every key one that service declares (see
     // GetAuditCatalog `serviceTagKeys`); `Service`, `Caller`, `RootID` and
     // `NodeID` are refused.
     repeated string tags = 24;
