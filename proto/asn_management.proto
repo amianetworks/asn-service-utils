@@ -3381,9 +3381,14 @@ service Management {
   //
   // Asynchronous: the controller sends a reset command to every node under the
   // network (recursively) and returns immediately. A node that has the
-  // service loaded unloads and reloads the service plugin, keeping its
-  // auto-start/auto-stop policy; nodes without the service ignore it.
-  // Delivery failures are only logged and the result is not returned.
+  // service loaded stops it if it is up, replaces its instance and initializes
+  // it again. The service is then started only when its auto-start policy is on
+  // and the node has a config for it; otherwise it stays `STATE_INITIALIZED`
+  // until it is started. The plugin is not reloaded from disk: a replaced
+  // plugin file takes effect when asnsn restarts. A node that has not loaded
+  // the service reports it `STATE_UNAVAILABLE`.
+  // Delivery failures are only logged and the result is not returned; the
+  // outcome is the service's `state` and `message` on the node.
   //
   // Auth: requires `manage` access to the network.
   //
@@ -3674,6 +3679,16 @@ service Management {
   rpc GetDashboardLoad             (Dashboard.Req)                        returns (Dashboard.LoadSeries) {
     option (google.api.http) = {
       get: "/dashboard/load"
+    };
+  }
+  // Series of the incidents started in each window, every namespace, by
+  // level; a window without any is a point of zeros. `start` within the
+  // incident retention. Incidents started before the range and open now,
+  // which `GetDashboardOverview` counts, are not in it.
+  // One point per window, at least a minute, keeping 1000 points.
+  rpc GetDashboardEvents           (Dashboard.Req)                        returns (Dashboard.EventSeries) {
+    option (google.api.http) = {
+      get: "/dashboard/events"
     };
   }
   // The 10 processes highest by CPU over the nodes' latest reports, by name:
@@ -6756,8 +6771,9 @@ message Node {
       string name = 1;
       // State of the service on this node.
       ServiceState state = 2;
-      // Last error message reported for the service on this node; empty when
-      // none.
+      // Why the service is in this `state`: the error reported with it, or
+      // `shared.service.timeout` when it timed out; empty when none. The next
+      // state replaces it.
       string message = 3;
       // True when `config` is the node's own config (or there is no node group
       // config to inherit); false when it is inherited from the node group.
@@ -7281,6 +7297,21 @@ message Dashboard {
   }
   message LoadSeries {
     repeated Load points = 1;
+    int64 window_seconds = 2;
+  }
+  // The incidents started in a window, by level.
+  message EventPoint {
+    int32 total = 1;
+    int32 info = 2;
+    int32 warn = 3;
+    int32 low = 4;
+    int32 medium = 5;
+    int32 high = 6;
+    int32 critical = 7;
+    int64 timestamp = 8; // window start, unix ms
+  }
+  message EventSeries {
+    repeated EventPoint points = 1;
     int64 window_seconds = 2;
   }
   message ProcessCPU {
